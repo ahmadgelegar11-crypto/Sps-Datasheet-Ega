@@ -1,0 +1,24 @@
+dataset,task,preprocessing,model,validation,accuracy_mean,accuracy_std,balanced_accuracy_mean,balanced_accuracy_std
+Beef,Kualitas daging (4 kelas),Raw,knn,Stratified 5-fold (acak per menit),0.9624652625936323,0.0074906130931322226,0.944296230272627,0.015089910455876385
+Beef,Kualitas daging (4 kelas),Raw,knn,StratifiedGroup 5-fold (kelompok potongan),0.7184684684684685,0.09111807149739211,0.5922115323402087,0.13853879848112716
+Beef,Kualitas daging (4 kelas),Raw,lda,Stratified 5-fold (acak per menit),0.7864097391696878,0.017035952915068507,0.6185107620783061,0.03733122717361271
+Beef,Kualitas daging (4 kelas),Raw,lda,StratifiedGroup 5-fold (kelompok potongan),0.7687687687687688,0.05852967640708102,0.5941488413547237,0.0924509496394186
+Beef,Kualitas daging (4 kelas),MA-15,knn,Stratified 5-fold (acak per menit),0.9759786426667043,0.006677676113584082,0.9635974112929979,0.01095079181495258
+Beef,Kualitas daging (4 kelas),MA-15,knn,StratifiedGroup 5-fold (kelompok potongan),0.7051051051051052,0.09732202953745438,0.5616785502079619,0.12703103203377178
+Beef,Kualitas daging (4 kelas),MA-15,lda,Stratified 5-fold (acak per menit),0.7875333267502714,0.016014503309125405,0.6196419096622264,0.03528423794118121
+Beef,Kualitas daging (4 kelas),MA-15,lda,StratifiedGroup 5-fold (kelompok potongan),0.7662162162162162,0.055590038807116694,0.5902838521772344,0.08942186132051728
+Pork,Adulterasi (7 komposisi),Raw baseline-corrected,knn,Stratified 5-fold (rekaman),0.6571428571428573,0.051480353120094406,0.6571428571428571,0.05148035312009437
+Pork,Adulterasi (7 komposisi),Raw baseline-corrected,lda,Stratified 5-fold (rekaman),0.6666666666666666,0.035714285714285705,0.6666666666666667,0.03571428571428567
+Pork,Adulterasi (7 komposisi),"SG (11,2)",knn,Stratified 5-fold (rekaman),0.6547619047619048,0.02227177015936871,0.6547619047619047,0.022271770159368768
+Pork,Adulterasi (7 komposisi),"SG (11,2)",lda,Stratified 5-fold (rekaman),0.6761904761904762,0.05078745001833699,0.6761904761904762,0.050787450018336996
+Pork,Adulterasi (7 komposisi),DFT Hann 32 bin/kanal,knn,Stratified 5-fold (rekaman),0.5785714285714286,0.04579853348016986,0.5785714285714286,0.045798533480169906
+Explosives,Deteksi biner,"SG(11,2) + 4 fitur waktu/kanal",knn,Stratified 5-fold (rekaman),0.611904761904762,0.018054465342979914,0.5909325396825398,0.021960326467566963
+Explosives,Deteksi biner,"SG(11,2) + 4 fitur waktu/kanal",lda,Stratified 5-fold (rekaman),0.5857142857142857,0.033034373632170516,0.5486366213151928,0.0373533385812824
+Explosives,Deteksi biner,Hann + 32 bin DFT/kanal,knn,Stratified 5-fold (rekaman),0.7761904761904763,0.05148035312009441,0.7672845804988663,0.05192095602390296
+Staircase thermal,Klasifikasi 11 bau,"SG(5,2) + 5 fitur/sensor",knn,Stratified 5-fold (rekaman),0.96,0.04183300132670378,0.9636363636363636,0.03803000120609435
+Staircase thermal,Klasifikasi 11 bau,"SG(5,2) + 5 fitur/sensor",lda,Stratified 5-fold (rekaman),1.0,0.0,1.0,0.0
+Staircase thermal,Klasifikasi 11 bau,DFT 8 bin/sensor (zero-padding 32),knn,Stratified 5-fold (rekaman),0.9694736842105263,0.02788728798260835,0.9727272727272727,0.02489647988659844
+Calibration,Pengenalan 14 bahan kimia,"Hampel(9,3) + SG(11,2)",knn,Stratified 5-fold (batch 1),0.9227642276422765,0.01998217251345556,0.9238095238095237,0.01992047682223992
+Calibration,Pengenalan 14 bahan kimia,"Hampel(9,3) + SG(11,2)",lda,Stratified 5-fold (batch 1),0.9662020905923345,0.0407465264791522,0.9666666666666666,0.03984095364447979
+Fruit/vegetable,Tahap kematangan/kesegaran (3 tahap),Agregasi statistik multi-sensor,knn,StratifiedGroup 5-fold (item fisik),0.7893939393939394,0.07074313654502273,0.80002442002442,0.06264465653467582
+Fruit/vegetable,Tahap kematangan/kesegaran (3 tahap),Agregasi statistik multi-sensor,lda,StratifiedGroup 5-fold (item fisik),0.5616161616161616,0.08506765824289934,0.5566910866910867,0.11844848295865994

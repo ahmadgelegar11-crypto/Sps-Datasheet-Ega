@@ -1,0 +1,307 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\setmainfont{Liberation Serif}
+\usepackage[a4paper,margin=2.3cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs,longtable,tabularx,array,multirow,makecell}
+\usepackage{float,caption,subcaption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage[section]{placeins}
+\usepackage{xcolor}
+\usepackage{listings}
+\sisetup{output-decimal-marker={,},per-mode=symbol}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!45!black}
+\graphicspath{{results/}}
+\renewcommand{\figurename}{Gambar}
+\renewcommand{\tablename}{Tabel}
+\renewcommand{\refname}{Daftar Pustaka}
+\renewcommand{\abstractname}{Abstrak}
+\renewcommand{\contentsname}{Daftar Isi}
+\renewcommand{\listfigurename}{Daftar Gambar}
+\renewcommand{\listtablename}{Daftar Tabel}
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.18}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Sistem Pengolahan Sinyal Lanjut}
+\rhead{Analisis Dataset E-Nose}
+\cfoot{\thepage}
+\title{\textbf{Pengolahan Sinyal pada Delapan Dataset Electronic Nose}\\[0.4em]
+\large Konvolusi, DFT/FFT, Filter Digital, dan Ekstraksi Fitur}
+\author{Nama Mahasiswa: \rule{5cm}{0.4pt}\\ NRP: \rule{4cm}{0.4pt}\\[0.4em]
+Departemen Teknik Instrumentasi\\ Institut Teknologi Sepuluh Nopember}
+\date{Desember 2026}
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\begin{abstract}
+Laporan ini membahas pengolahan tujuh kelompok data sinyal electronic nose (e-nose) yang tersedia di dalam arsip \texttt{Datasets.zip}, serta audit terhadap satu kelompok data kedelapan yang tidak menyertakan sinyal mentah. Pengolahan disusun mengikuti modul Sistem Pengolahan Sinyal Lanjut: pemeriksaan struktur data, koreksi baseline, konvolusi dan penghalusan, analisis DFT/FFT dan PSD, filter digital, ekstraksi fitur, reduksi dimensi, klasifikasi, regresi, serta evaluasi drift antar-batch. Hasil utama menunjukkan bahwa pemilihan skema validasi sangat memengaruhi angka kinerja. Pada dataset beef, akurasi k-NN dengan pembagian acak per sampel mencapai 97,8\%, tetapi turun menjadi 70,5\% ketika validasi memisahkan potongan daging. Pada dataset kalibrasi, akurasi LDA di batch pertama mencapai 96,6\%, sedangkan pengujian silang ke batch kedua hanya 14,6\%. Data buah dan sayur memiliki interval sampling tidak seragam sehingga tidak dipaksakan untuk analisis DFT langsung. Dataset polymer vapour array tidak dapat diolah secara numerik karena arsip hanya memuat dokumen deskripsi, bukan berkas sinyal.
+\end{abstract}
+\vspace{0.6cm}
+\noindent\textbf{Kata kunci:} electronic nose, konvolusi, DFT, FFT, filter digital, PCA, k-NN, LDA, drift sensor.
+\newpage
+\tableofcontents
+\newpage
+
+\section{Pendahuluan}
+Electronic nose merupakan sistem yang menggunakan larik sensor dengan respons silang untuk mengenali pola gas atau uap. Sinyal tiap sensor tidak hanya memuat respons kimia, tetapi juga drift lingkungan, derau elektronik, kuantisasi, dan gangguan impulsif. Model sederhana yang digunakan sebagai dasar pengolahan adalah
+\begin{equation}
+ y[n]=(c*h)[n]+d[n]+v[n]+s[n],
+ \label{eq:model}
+\end{equation}
+dengan $c[n]$ sebagai profil konsentrasi, $h[n]$ sebagai respons impuls sensor, $d[n]$ sebagai drift, $v[n]$ sebagai derau, dan $s[n]$ sebagai spike atau artefak. Konvolusi digunakan untuk memodelkan respons sensor dan penghalusan; DFT/FFT digunakan untuk melihat kandungan frekuensi; sedangkan filter digital dipilih berdasarkan jenis gangguan. Tahap berikutnya mengubah sinyal menjadi fitur untuk klasifikasi atau regresi. Rantai ini mengikuti susunan materi pada modul SPS Lanjut \cite{modul,gu2002,marco2012}.
+
+Tujuan pengolahan adalah (1) mengidentifikasi karakteristik masing-masing dataset, (2) menerapkan metode pengolahan yang sesuai dengan jenis sinyal, (3) mengevaluasi fitur domain waktu dan frekuensi, serta (4) membandingkan kinerja klasifikasi/regresi menggunakan skema validasi yang mempertimbangkan unit eksperimen.
+
+\section{Pemeriksaan Delapan Dataset}
+Arsip ZIP berisi delapan folder dataset dengan format sumber yang berbeda, meliputi XLSX, CSV, HDF5, TXT, dan PDF. Tabel~\ref{tab:audit} merangkum struktur yang benar-benar ditemukan. Informasi jumlah kanal, sampling, dan label merujuk pada berkas data serta tabel ringkasan modul \cite{modul}.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{4.1cm}}
+\caption{Audit struktur delapan dataset e-nose.}\label{tab:audit}\\
+\toprule
+\textbf{Dataset} & \textbf{Jumlah} & \textbf{Kanal} & \textbf{Sampling} & \textbf{Status pengolahan}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Dataset} & \textbf{Jumlah} & \textbf{Kanal} & \textbf{Sampling} & \textbf{Status pengolahan}\\
+\midrule
+\endhead
+Beef cuts & 12 & 11 MOS & Ts = 60 s & Dapat diolah \\
+Pork adulteration & 420 & 8 MOS (+ suhu dan RH) & Ts = 2 s; raw N = 60/120 & Dapat diolah; N=60/120 \\
+NH3/H2 mixture & 35 & 10 kanal ternormalisasi & Indeks sampel; laju cuplik fisik tidak dijelaskan di CSV & Dapat diolah \\
+Mixed explosives & 420 & 6 MOX + 1 suhu (HDF5) & Ts = 1 s (sesuai modul) & Dapat diolah \\
+Polymer vapour array & Tidak dapat dihitung & 56 polymer-carbon composite channels (menurut modul) & Ts = 30 s (menurut modul) & Data sinyal tidak tersedia \\
+Staircase thermal modulation & 99 & 30 MOS × 15 tegangan pemanas & Langkah tegangan 0.2 V dari 2.6 sampai 5.4 V & Dapat diolah \\
+Calibration chemicals & 413 & 39 gas + 7 lingkungan & Ts = 1 s & 413 valid; 6 saturasi dikeluarkan \\
+Fruit/vegetable quality & 171 & MQ4, MQ135, TGS2602 + 6 kanal NIR & Tidak seragam; interval dievaluasi dari timestamp & Data label kosong dikeluarkan \\
+\bottomrule
+\end{longtable}
+
+\subsection{Catatan pemeriksaan data}
+\begin{enumerate}[leftmargin=1.2cm]
+\item \textbf{Beef cuts.} Terdapat 12 sheet/potongan, masing-masing 2.220 baris, 11 kanal MOS, kolom label kualitas, dan nilai TVC. Total yang dibaca adalah 26.640 baris.
+\item \textbf{Pork adulteration.} Terdapat 420 CSV dengan delapan kanal MOS serta suhu dan kelembapan. Sebanyak 300 rekaman memiliki 60 sampel dan 120 rekaman memiliki 120 sampel. Panjang rekaman dipertahankan sesuai data asli dan tidak dipotong menjadi seragam.
+\item \textbf{NH$_3$/H$_2$.} Data memuat 35 campuran dengan 1.501 sampel per campuran dan sepuluh kanal ternormalisasi. Kolom konsentrasi Gas A dan Gas B digunakan sebagai target regresi. CSV tidak menyebut laju cuplik fisik; karena itu frekuensi dalam Hz tidak diklaim.
+\item \textbf{Mixed explosives.} Dataset HDF5 memiliki dimensi $(420,7,300)$, yaitu 420 rekaman, tujuh kanal, dan 300 sampel. Enam kanal pertama digunakan sebagai sensor MOX dan kanal ketujuh diperlakukan sebagai suhu.
+\item \textbf{Polymer vapour array.} Folder terkait hanya memuat \texttt{Documents.pdf}. Berkas numerik CSV/TXT/HDF5/XLSX tidak ditemukan. Modul menyebut rancangan data 56 kanal polimer, 47 siklus, dan interval 30 s; angka itu dipakai sebagai metadata, bukan hasil perhitungan ulang.
+\item \textbf{Staircase thermal modulation.} Matriks \texttt{data.xlsx} berukuran $99\times450$. Berdasarkan dokumen pengantar dataset, 450 kolom disusun sebagai 30 blok sensor, masing-masing berisi 15 titik tegangan pemanas dari 2,6 V sampai 5,4 V dengan langkah 0,2 V. Label memuat 11 kelas, masing-masing sembilan rekaman.
+\item \textbf{Calibration chemicals.} Arsip memuat 419 berkas TXT, sedikit berbeda dari ringkasan 418 rekaman di modul. Setelah enam rekaman yang mengalami saturasi dikeluarkan, tersisa 413 rekaman valid: 207 dari folder batch pertama dan 206 dari folder batch kedua. Satu nama berkas dengan pola konsentrasi tidak lazim dibaca berdasarkan token tanggal, bahan, dan konsentrasi.
+\item \textbf{Fruit/vegetable quality.} Empat puluh CSV dibaca menjadi 18.174 pengamatan dan 69 identitas objek. Label kosong pada 724 baris tidak diisi dengan tebakan, melainkan dikeluarkan dari pembentukan fitur berlabel. Interval antar-sampel memiliki median 68 s dan 17,7\% interval lebih panjang dari enam jam.
+\end{enumerate}
+
+\section{Metodologi Pengolahan}
+\subsection{Koreksi baseline}
+Untuk mengurangi perbedaan level awal antar-sensor, digunakan koreksi baseline. Pada sebagian data, respons relatif dihitung sebagai
+\begin{equation}
+ y_{\mathrm{rel}}[n]=\frac{y[n]-y_0}{\max(|y_0|,\epsilon)},\qquad
+ y_0=\frac{1}{N_b}\sum_{n=0}^{N_b-1}y[n],
+ \label{eq:baseline}
+\end{equation}
+dengan $N_b$ jumlah sampel baseline dan $\epsilon$ konstanta kecil untuk mencegah pembagian nol. Untuk data pork dipakai lima sampel awal, NH$_3$/H$_2$ memakai 30 sampel awal, sedangkan data kalibrasi memakai 300 sampel awal. Untuk beberapa data yang rentang responsnya sudah bermakna dalam satuan asli, koreksi selisih $y-y_0$ digunakan.
+
+\subsection{Konvolusi dan penghalusan}
+Konvolusi diskret didefinisikan sebagai
+\begin{equation}
+ y[n]=(x*h)[n]=\sum_{k=0}^{M-1}h[k]x[n-k].
+ \label{eq:conv}
+\end{equation}
+Moving average (MA) dengan panjang $M$ menggunakan $h[k]=1/M$. Pada beef diterapkan MA $M=15$ pada kanal sensor; sinyal diperpanjang secara reflektif pada bagian tepi agar keluaran tidak jatuh ke nol secara artifisial. Untuk data respons transien digunakan Savitzky--Golay (SG), yakni pencocokan polinomial lokal dengan kuadrat terkecil. Parameter SG yang digunakan disesuaikan dengan data: jendela 11 dan orde 2 untuk pork, explosives, dan calibration; jendela 21 dan orde 2 untuk NH$_3$/H$_2$; serta jendela 5 dan orde 2 untuk staircase. Prinsip SG mempertahankan bentuk puncak lebih baik dibandingkan MA yang terlalu panjang \cite{savgol1964,schafer2011}.
+
+\subsection{DFT, FFT, PSD, dan STFT}
+DFT $N$ titik dihitung melalui
+\begin{equation}
+ X[k]=\sum_{n=0}^{N-1}x[n]e^{-j2\pi kn/N},\qquad
+ \Delta f=\frac{f_s}{N}=\frac{1}{T_{\mathrm{rekam}}}.
+ \label{eq:dft}
+\end{equation}
+Jendela Hann digunakan sebelum FFT untuk mengurangi kebocoran spektral. Zero padding hanya memperrapat titik tampilan spektrum dan tidak memperbaiki resolusi sebenarnya \cite{harris1978}. PSD dihitung menggunakan metode Welch, yaitu merata-ratakan periodogram berjendela dari beberapa segmen \cite{welch1967}. STFT digunakan untuk melihat perubahan kandungan frekuensi terhadap waktu pada sinyal transien.
+
+Resolusi frekuensi yang dapat dinyatakan secara fisik adalah sekitar $7,51\times10^{-6}$ Hz untuk beef ($N=2.220$, $T_s=60$ s); 0,00833 Hz untuk pork dengan 60 sampel dan 0,00417 Hz untuk pork dengan 120 sampel ($T_s=2$ s); 0,00333 Hz untuk explosives ($N=300$, $T_s=1$ s); serta 0,000688 Hz untuk calibration ($N=1.454$, $T_s=1$ s). Untuk NH$_3$/H$_2$ laju cuplik tidak tersedia sehingga resolusi Hz tidak dihitung. Untuk staircase, urutan data berada pada sumbu tegangan pemanas, bukan waktu; koefisien DFT dipakai sebagai deskriptor bentuk, bukan frekuensi temporal.
+
+\subsection{Filter digital}
+Filter FIR dirancang menggunakan metode jendela Hamming, sedangkan filter IIR menggunakan Butterworth. Pada demonstrasi filter pork digunakan FIR 41 tap dengan $f_c=0,05$ Hz dan Butterworth orde 4 dengan $f_c=0,05$ Hz pada $f_s=0,5$ Hz. Respons maju-mundur \texttt{filtfilt} digunakan untuk contoh analisis luring tanpa pergeseran fasa. Group delay tetap dihitung pada filter kausal untuk memperlihatkan perbedaan karakteristik FIR dan IIR. Untuk gangguan impulsif pada calibration digunakan Hampel dengan jendela 9 dan ambang $3\sigma$ yang ditaksir dari MAD, kemudian SG(11,2). Rekaman yang mengalami saturasi panjang ditandai tidak valid dan tidak diperbaiki dengan filter. Pemilihan ini sejalan dengan panduan modul: median/Hampel untuk spike, SG/Gaussian untuk derau lebar pita, dan penghapusan drift hanya bila tren lambat bukan informasi kimia \cite{modul,hampel1974,vergara2012}.
+
+\subsection{Ekstraksi fitur dan validasi}
+Untuk sinyal respons yang telah dikoreksi baseline, fitur domain waktu disusun dari rerata, maksimum, minimum, luas integral, dan kemiringan maksimum. Fitur dihitung per kanal. Pada dataset explosives ditambahkan waktu ke puncak; NH$_3$/H$_2$ menggunakan logaritma puncak absolut dan luas absolut; calibration menggunakan lima fitur per kanal gas sehingga menghasilkan 195 fitur; staircase menggunakan lima fitur per sensor sehingga menghasilkan 150 fitur. Dataset buah/sayur diagregasi pada tingkat objek dan tahap kematangan dengan rerata, median, simpangan baku sensor gas, serta rerata dan simpangan baku enam kanal NIR.
+
+Fitur dinormalisasi menggunakan z-score di dalam pipeline model sehingga parameter normalisasi diperoleh hanya dari data latih pada setiap lipatan. Model yang diuji adalah k-nearest neighbours (k-NN, $k=5$) dan Linear Discriminant Analysis (LDA) dengan shrinkage otomatis. Regresi NH$_3$/H$_2$ dan TVC beef menggunakan Ridge. Validasi memakai Stratified 5-fold; untuk beef ditambahkan StratifiedGroup 5-fold berdasarkan potongan daging, untuk fruit StratifiedGroup 5-fold berdasarkan objek fisik, dan untuk NH$_3$/H$_2$ digunakan leave-one-out (LOO). Simpangan baku pada tabel hasil adalah simpangan baku antar-lipatan validasi, bukan ketidakpastian pengukuran instrumen.
+
+\section{Hasil dan Pembahasan per Dataset}
+\subsection{Beef cuts: penghalusan dan kebocoran informasi}
+Dataset beef \cite{beef2022} pada kanal MQ135 potongan tenderloin memperlihatkan tren lambat selama periode pengamatan dan fluktuasi cepat di atasnya. MA dengan $M=15$ digunakan untuk menekan fluktuasi tanpa menghapus seluruh perubahan bertahap. PSD Welch memperlihatkan sebaran energi pada komponen lambat dan cepat.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/beef_signal_spectrum.png}
+\caption{Sinyal MQ135 pada tenderloin sebelum dan sesudah MA(15), beserta PSD Welch. $f_s=1/60$ Hz.}
+\end{figure}
+Kinerja klasifikasi beef memperlihatkan pengaruh kuat skema validasi. Dengan k-NN dan data MA(15), pembagian acak per baris memberikan akurasi $97,8\%\pm0,6\%$, tetapi StratifiedGroup 5-fold dengan kelompok berupa potongan daging hanya memberikan $70,5\%\pm9,7\%$. Penurunan ini menunjukkan bahwa sampel berdekatan dari potongan yang sama memiliki kemiripan tinggi dan dapat menyebabkan kebocoran informasi apabila dipisahkan secara acak. Karena target penggunaan adalah potongan yang belum pernah dilihat model, validasi berbasis kelompok lebih representatif. Hasil ini konsisten dengan peringatan modul terkait validasi beef leave-one-cut-out \cite{modul}.
+
+Regresi Ridge untuk memperkirakan TVC dengan kelompok potongan terpisah menghasilkan $R^2=0,319$ dan RMSE=0,928. Kemampuan regresi masih terbatas; fitur sensor yang digunakan belum cukup menjelaskan variasi TVC antarpotongan secara kuat.
+
+\subsection{Pork adulteration: respons relatif dan DFT}
+Dataset pork \cite{pork2020} terdiri atas tujuh komposisi kelas, yaitu S000, S010, S025, S050, S075, S090, dan S100. Tiap rekaman memiliki delapan kanal MOS, serta dua kanal lingkungan. Baseline dihitung dari lima sampel awal, kemudian respons dihaluskan dengan SG(11,2). Panjang rekaman 60 dan 120 sampel tetap dipertahankan. Untuk deskriptor frekuensi digunakan jendela Hann dan FFT 128 titik, dengan 32 bin pertama per kanal sebagai fitur.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/pork_signal_spectrum.png}
+\caption{Contoh respons kanal MQ2 pada rekaman S000 setelah koreksi baseline dan SG(11,2), beserta PSD Welch. $f_s=0,5$ Hz.}
+\end{figure}
+Pada validasi Stratified 5-fold per rekaman, k-NN menghasilkan akurasi $65,7\%\pm5,1\%$ untuk fitur baseline-corrected dan $65,5\%\pm2,2\%$ setelah SG. LDA menghasilkan $66,7\%\pm3,6\%$ dan $67,6\%\pm5,1\%$. Deskriptor DFT Hann 32 bin/kanal dengan k-NN menghasilkan $57,9\%\pm4,6\%$. Dengan konfigurasi fitur ini, SG hanya sedikit membantu LDA, sedangkan fitur DFT tidak memberikan peningkatan. Hasil ini menegaskan bahwa penghalusan tidak selalu menaikkan akurasi; pengaruhnya perlu diuji pada data.
+
+\subsection{Campuran NH$_3$/H$_2$: regresi dua gas}
+Data terdiri atas 35 campuran, masing-masing 1.501 sampel dari sepuluh kanal ternormalisasi. Sinyal dihaluskan menggunakan SG(21,2), baseline 30 sampel awal dikurangkan, dan dua fitur per kanal dihitung: logaritma puncak absolut serta luas absolut. Ridge regression dievaluasi dengan LOO.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/nh3h2_signal_psd.png}
+\caption{Respons relatif pada empat kanal pertama dari campuran NH$_3$/H$_2$ serta PSD Welch kanal pertama. Sumbu frekuensi dinyatakan sebagai siklus per sampel karena laju cuplik fisik tidak disertakan pada CSV.}
+\end{figure}\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/nh3h2_regression.png}
+\caption{Konsentrasi aktual dan hasil prediksi Ridge regression untuk Gas A dan Gas B menggunakan validasi leave-one-out.}
+\end{figure}
+Untuk Gas A diperoleh $R^2=0,963$ dan RMSE=19,30 ppm. Untuk Gas B diperoleh $R^2=0,972$ dan RMSE=16,88 ppm. Angka ini menunjukkan hubungan yang kuat antara fitur respons dan konsentrasi, tetapi masih terdapat galat prediksi sekitar puluhan ppm. Nilai ini belum boleh dianggap setara dengan hasil acuan modul karena detail pemilihan fitur dan implementasi pipeline perlu disamakan persis sebelum perbandingan langsung.
+
+\subsection{Mixed explosives: fitur waktu dibandingkan fitur frekuensi}
+Dataset explosives \cite{explosive2020} memiliki dua kelas, yaitu 243 rekaman \textit{Explosives} dan 177 rekaman \textit{No explosives}. Enam kanal MOX diolah menggunakan SG(11,2). Fitur domain waktu terdiri atas puncak absolut, waktu puncak, luas, dan kemiringan maksimum per kanal. Sebagai pembanding, digunakan magnitudo 32 bin DFT pertama per kanal setelah jendela Hann dan zero padding 512 titik.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/explosives_signal_psd.png}
+\caption{Contoh respons kanal MOX4 pada rekaman explosives dan PSD Welch dengan $f_s=1$ Hz.}
+\end{figure}\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/explosives_stft.png}
+\caption{STFT kanal MOX4 pada satu rekaman explosives, jendela Hann 64 sampel dan overlap 75\%.}
+\end{figure}
+Fitur domain waktu memberikan akurasi k-NN $61,2\%\pm1,8\%$ dan LDA $58,6\%\pm3,3\%$. Sebaliknya, fitur DFT menghasilkan akurasi k-NN $77,6\%\pm5,1\%$. Pada data ini, representasi frekuensi lebih informatif untuk membedakan kedua kelas dibandingkan empat fitur waktu yang dipakai. STFT memperlihatkan bahwa energi sinyal berubah terhadap waktu, sehingga satu spektrum global dapat merangkum respons namun tidak seluruh dinamika transien.
+
+\subsection{Polymer vapour array: keterbatasan berkas sumber}
+Modul \cite{modul,polymer2025} menggambarkan satu rekaman sekitar 31,7 jam dengan 47 siklus paparan-pembersihan, 56 kanal sensor polimer, dan empat jenis uap pada sembilan tingkat konsentrasi. Akan tetapi, ZIP yang diunggah hanya menyediakan \texttt{Documents.pdf} untuk folder ini; berkas sinyal mentah tidak tersedia. Oleh karena itu konvolusi, deteksi onset dengan turunan SG, korelasi silang, STFT, atau klasifikasi konsentrasi tidak dapat dihitung dari arsip yang diberikan. Tidak ada angka numerik yang dibuat untuk dataset ini. Pengolahan dapat dilengkapi setelah data mentahnya diunggah.
+
+\subsection{Staircase thermal modulation: profil terhadap tegangan pemanas}
+Data berukuran $99\times450$ \cite{staircase2024} disusun menjadi tensor $99\times30\times15$, yaitu 99 rekaman, 30 sensor MOS, dan 15 titik tegangan pemanas per sensor. SG(5,2) diterapkan pada sumbu tegangan. Lima fitur domain tegangan (rerata, maksimum, minimum, integral terhadap tegangan, dan kemiringan maksimum) dihitung pada setiap sensor. Koefisien DFT dihitung sepanjang 15 titik tegangan dan dipakai sebagai deskriptor bentuk. Nilai ini tidak diinterpretasikan sebagai frekuensi waktu.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/staircase_voltage_classes.png}
+\caption{Lima kanal sensor pertama pada rekaman awal terhadap tegangan pemanas, serta distribusi 11 kelas bau.}
+\end{figure}
+Validasi 5-fold menunjukkan akurasi k-NN $96,0\%\pm4,2\%$ dan LDA 100\% untuk fitur SG 150 dimensi. Fitur DFT 8 bin per sensor menghasilkan akurasi k-NN $96,9\%\pm2,8\%$. Hasil tinggi ini perlu dibaca dengan mempertimbangkan ukuran dataset yang kecil, yakni hanya sembilan rekaman per kelas. Label hanya berupa kode kelas 1--11 sehingga nama bau tidak disimpulkan di luar metadata.
+
+\subsection{Calibration chemicals: penanganan saturasi dan drift antar-batch}
+Setiap berkas memuat tujuh kanal lingkungan dan 39 kanal gas. Enam rekaman yang memiliki fraksi titik saturasi lebih dari 1\% (nilai di bawah $-1000$ pada kanal gas) dikeluarkan sebelum ekstraksi fitur. Untuk data valid, Hampel(9, $3\sigma$) digunakan untuk pencilan impulsif dan SG(11,2) untuk penghalusan. Lima fitur per kanal gas menghasilkan 195 fitur per rekaman.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/calibration_filter.png}
+\caption{Contoh kanal G31 sebelum dan sesudah Hampel(9, $3\sigma$) dan SG(11,2), setelah normalisasi baseline.}
+\end{figure}\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/calibration_pca.png}
+\caption{PCA fitur kalibrasi dengan warna/marker berbeda untuk batch pertama dan kedua.}
+\end{figure}
+Pada batch pertama, k-NN menghasilkan akurasi $92,3\%\pm2,0\%$ dan LDA $96,6\%\pm4,1\%$. Namun model LDA yang dilatih pada batch pertama hanya memperoleh akurasi $14,6\%$ ketika diuji pada batch kedua (balanced accuracy 14,3\%). Nilai ini hanya sedikit di atas tebakan acak untuk 14 kelas ($\approx7,1\%$), sehingga generalisasi antar-batch masih buruk. Rerata silhouette antar-batch per bahan kimia adalah 0,172. Nilai terbesar ditemukan pada label bahan \texttt{yiquan} (0,267), sedangkan yang terkecil pada \texttt{siqingfunan} (0,053). Perbedaan batch memperlihatkan bahwa filter dalam satu rekaman tidak cukup untuk mengoreksi drift sensitivitas antar-sesi \cite{calibration2023,vergara2012,rousseeuw1987}.
+
+\subsection{Fruit/vegetable quality: sampling tidak seragam}
+Data buah/sayur menggabungkan tiga sensor gas (MQ4, MQ135, TGS2602) dan enam kanal NIR AS7263. Timestamp digunakan untuk mengaudit interval sampling, bukan untuk memaksakan DFT pada deret yang tidak seragam. Median interval antar-sampel adalah 68 s, tetapi sekitar 17,7\% interval lebih panjang dari enam jam. Nilai ini menunjukkan adanya jeda panjang antar-sesi. Label \textit{Unripe}/\textit{Fresh} dipetakan sebagai tahap 1, \textit{Ripe}/\textit{Intermediate fresh} sebagai tahap 2, dan \textit{Rotten} sebagai tahap 3. Pengamatan tanpa label tidak diimputasi.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/fruit_irregular_sampling.png}
+\caption{Distribusi logaritmik interval waktu antar-sampel pada seluruh aliran data buah dan sayur.}
+\end{figure}\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/fruit_pca.png}
+\caption{PCA fitur agregat multi-sensor berdasarkan tiga tahap kematangan/kesegaran.}
+\end{figure}
+Sebanyak 17.450 dari 18.174 pengamatan memiliki label yang dapat dipetakan. Pengamatan tersebut diagregasi menjadi 171 kombinasi objek-tahap, dengan jumlah Stage 1 = 39, Stage 2 = 68, dan Stage 3 = 64. StratifiedGroup 5-fold berdasarkan identitas objek menghasilkan akurasi k-NN $78,9\%\pm7,1\%$ dan LDA $56,2\%\pm8,5\%$. k-NN lebih sesuai pada fitur agregat yang digunakan. Karena interval waktu tidak seragam dan jeda sesi panjang, DFT langsung terhadap urutan mentah tidak diterapkan; pendekatan berbasis fitur statistik lebih dapat dipertanggungjawabkan.
+
+\section{Ringkasan Hasil Klasifikasi}
+Tabel~\ref{tab:metrics} menyajikan keseluruhan hasil klasifikasi. Akurasi dan balanced accuracy ditulis sebagai rerata $\pm$ simpangan baku dari lipatan validasi. Label validasi menjelaskan unit pemisahan data.
+
+\begin{footnotesize}
+\begin{longtable}{>{\raggedright\arraybackslash}p{1.55cm}>{\raggedright\arraybackslash}p{0.9cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{1.75cm}>{\raggedright\arraybackslash}p{1.8cm}}
+\caption{Ringkasan kinerja klasifikasi pada dataset yang memiliki sinyal mentah.}\label{tab:metrics}\\
+\toprule
+\textbf{Dataset} & \textbf{Model} & \textbf{Pra-pemrosesan/fitur} & \textbf{Validasi} & \textbf{Akurasi (\%)} & \textbf{Balanced acc. (\%)}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Dataset} & \textbf{Model} & \textbf{Pra-pemrosesan/fitur} & \textbf{Validasi} & \textbf{Akurasi (\%)} & \textbf{Balanced acc. (\%)}\\
+\midrule
+\endhead
+Beef & k-NN & Raw & Stratified 5-fold (acak per menit) & 96,2 $\pm$ 0,5 & 94,1 $\pm$ 0,9 \\
+Beef & k-NN & Raw & StratifiedGroup 5-fold (kelompok potongan) & 71,8 $\pm$ 9,1 & 59,2 $\pm$ 13,9 \\
+Beef & LDA & Raw & Stratified 5-fold (acak per menit) & 78,9 $\pm$ 2,0 & 62,3 $\pm$ 3,0 \\
+Beef & LDA & Raw & StratifiedGroup 5-fold (kelompok potongan) & 76,9 $\pm$ 5,9 & 59,4 $\pm$ 9,2 \\
+Beef & k-NN & MA-15 & Stratified 5-fold (acak per menit) & 97,8 $\pm$ 0,6 & 96,7 $\pm$ 0,8 \\
+Beef & k-NN & MA-15 & StratifiedGroup 5-fold (kelompok potongan) & 70,5 $\pm$ 9,7 & 56,2 $\pm$ 12,7 \\
+Beef & LDA & MA-15 & Stratified 5-fold (acak per menit) & 79,1 $\pm$ 1,8 & 62,6 $\pm$ 2,8 \\
+Beef & LDA & MA-15 & StratifiedGroup 5-fold (kelompok potongan) & 76,6 $\pm$ 5,6 & 59,0 $\pm$ 8,9 \\
+Pork & k-NN & Raw baseline-corrected & Stratified 5-fold (rekaman) & 65,7 $\pm$ 5,1 & 65,7 $\pm$ 5,1 \\
+Pork & LDA & Raw baseline-corrected & Stratified 5-fold (rekaman) & 66,7 $\pm$ 3,6 & 66,7 $\pm$ 3,6 \\
+Pork & k-NN & SG (11,2) & Stratified 5-fold (rekaman) & 65,5 $\pm$ 2,2 & 65,5 $\pm$ 2,2 \\
+Pork & LDA & SG (11,2) & Stratified 5-fold (rekaman) & 67,6 $\pm$ 5,1 & 67,6 $\pm$ 5,1 \\
+Pork & k-NN & DFT Hann 32 bin/kanal & Stratified 5-fold (rekaman) & 57,9 $\pm$ 4,6 & 57,9 $\pm$ 4,6 \\
+Explosives & k-NN & SG(11,2) + 4 fitur waktu/kanal & Stratified 5-fold (rekaman) & 61,2 $\pm$ 1,8 & 59,1 $\pm$ 2,2 \\
+Explosives & LDA & SG(11,2) + 4 fitur waktu/kanal & Stratified 5-fold (rekaman) & 58,6 $\pm$ 3,3 & 54,9 $\pm$ 3,7 \\
+Explosives & k-NN & Hann + 32 bin DFT/kanal & Stratified 5-fold (rekaman) & 77,6 $\pm$ 5,1 & 76,7 $\pm$ 5,2 \\
+Staircase thermal & k-NN & SG(5,2) + 5 fitur/sensor & Stratified 5-fold (rekaman) & 96,0 $\pm$ 4,2 & 96,4 $\pm$ 3,8 \\
+Staircase thermal & LDA & SG(5,2) + 5 fitur/sensor & Stratified 5-fold (rekaman) & 100,0 $\pm$ 0,0 & 100,0 $\pm$ 0,0 \\
+Staircase thermal & k-NN & DFT 8 bin/sensor (zero-padding 32) & Stratified 5-fold (rekaman) & 96,9 $\pm$ 2,8 & 97,3 $\pm$ 2,5 \\
+Calibration & k-NN & Hampel(9,3) + SG(11,2) & Stratified 5-fold (batch 1) & 92,3 $\pm$ 2,0 & 92,4 $\pm$ 2,0 \\
+Calibration & LDA & Hampel(9,3) + SG(11,2) & Stratified 5-fold (batch 1) & 96,6 $\pm$ 4,1 & 96,7 $\pm$ 4,0 \\
+Fruit/vegetable & k-NN & Statistik multi-sensor & Strat. group 5-fold (objek fisik) & 78,9 $\pm$ 7,1 & 80,0 $\pm$ 6,3 \\
+Fruit/vegetable & LDA & Statistik multi-sensor & Strat. group 5-fold (objek fisik) & 56,2 $\pm$ 8,5 & 55,7 $\pm$ 11,8 \\
+\bottomrule
+\end{longtable}
+\end{footnotesize}
+
+\subsection{Perbandingan dengan hasil acuan modul}
+Beberapa nilai pada laporan ini tidak sama persis dengan angka acuan yang ditampilkan di modul. Hal tersebut tidak langsung berarti ada kesalahan pada data, karena pipeline, parameter fitur, dan skema validasi dapat memengaruhi hasil. Contohnya, modul mencantumkan akurasi k-NN pork sekitar 83,6\% untuk fitur tertentu, sedangkan fitur lima statistik per kanal yang dipakai pada pengolahan ini menghasilkan sekitar 65,7\%. Pada explosives, fitur DFT di pengolahan ini mencapai 77,6\%, lebih tinggi daripada angka acuan modul sebesar 68,6\%. Pada NH$_3$/H$_2$, $R^2$ pengolahan ini (0,963 dan 0,972) masih di bawah angka acuan sekitar 0,993. Oleh sebab itu, hasil pada laporan ini diperlakukan sebagai hasil hitung ulang atas arsip yang diunggah, sedangkan angka modul adalah referensi pembanding dan bukan hasil hitung ulang.
+
+\section{Demonstrasi Perancangan Filter FIR dan IIR}
+Selain filter yang digunakan dalam tiap pipeline, satu demonstrasi tambahan dilakukan pada rekaman pork S000, kanal MQ2. FIR Hamming 41 tap dan Butterworth orde 4 memiliki frekuensi potong 0,05 Hz pada laju sampling 0,5 Hz. Filter median $k=7$ ditampilkan untuk perbandingan terhadap gangguan impulsif. Gambar~\ref{fig:filterdesign} memuat sinyal keluaran, respons magnitudo, dan group delay.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\textwidth]{figures/filter_design_pork.png}
+\caption{Perbandingan FIR Hamming, Butterworth, median, respons magnitudo, dan group delay pada kanal MQ2 pork. Filter maju-mundur dipakai pada plot sinyal, sedangkan group delay menunjukkan karakteristik filter kausal.}\label{fig:filterdesign}
+\end{figure}
+FIR simetris mempunyai group delay kausal yang konstan sebesar $(L-1)/2$ sampel; untuk FIR 41 tap nilainya 20 sampel. Dengan demikian, bentuk sinyal terjaga dengan penundaan yang tetap. Butterworth IIR memberikan transisi lebih tajam dengan orde lebih rendah, tetapi group delay berubah terhadap frekuensi. Pemfilteran maju-mundur pada data luring menghilangkan pergeseran fasa, dengan konsekuensi respons magnitudo efektif menjadi kuadrat dari respons satu arah. Demonstrasi ini dipisahkan dari hasil klasifikasi pork agar perbandingan model tetap memakai fitur pipeline yang dijelaskan pada bagian sebelumnya.
+
+\section{Kesimpulan}
+\begin{enumerate}[leftmargin=1.2cm]
+\item Tujuh dari delapan kelompok data dalam arsip memiliki sinyal mentah yang dapat diolah. Dataset polymer vapour array belum dapat dihitung karena berkas sumber hanya berisi dokumen deskripsi.
+\item Konvolusi MA(15) membantu menghaluskan sinyal beef, sedangkan SG dipilih untuk menjaga bentuk respons pada pork, NH$_3$/H$_2$, explosives, dan staircase. Hampel digunakan untuk gangguan impulsif pada data calibration; rekaman saturasi panjang dikeluarkan.
+\item Analisis DFT/FFT menunjukkan bahwa fitur frekuensi lebih baik daripada empat fitur waktu pada dataset explosives, tetapi tidak meningkatkan hasil klasifikasi pork pada konfigurasi fitur yang diuji. Zero padding tidak menambah resolusi frekuensi sebenarnya.
+\item Validasi harus memisahkan unit eksperimen. Akurasi k-NN beef turun dari 97,8\% (pembagian acak per sampel) menjadi 70,5\% (pemisahan kelompok potongan), yang menunjukkan potensi kebocoran informasi pada validasi acak.
+\item Drift antar-batch pada calibration masih menjadi masalah utama: akurasi LDA turun menjadi 14,6\% ketika dilatih pada batch pertama dan diuji pada batch kedua. Koreksi baseline dan filter dalam satu rekaman belum cukup untuk menjamin generalisasi antar-batch.
+\item Dataset buah/sayur memiliki interval sampling tidak seragam sehingga DFT langsung tidak diterapkan. Fitur statistik multi-sensor dan validasi berbasis objek menghasilkan akurasi k-NN 78,9\% pada tiga tahap kematangan/kesegaran.
+\end{enumerate}
+
+\section{Keterbatasan dan Saran}
+Hasil numerik bergantung pada keputusan prapemrosesan dan definisi fitur. Untuk menyamakan sepenuhnya dengan angka pada modul, pipeline perlu disamakan hingga detail pembentukan fitur, parameter normalisasi, dan unit validasinya. Pada calibration, pembagian batch mengikuti dua folder di arsip; tanggal di nama berkas mencakup rentang lebih luas daripada label tanggal ringkas pada modul. Pada beef, evaluasi leave-cut-out lebih penting daripada pembagian acak. Pada staircase, jumlah sampel per kelas hanya sembilan sehingga validasi independen tambahan diperlukan. Pada fruit/vegetable, 724 pengamatan tanpa label dikeluarkan dan dapat mengurangi representasi kondisi tertentu. Dataset polymer memerlukan berkas sinyal mentah agar deteksi onset, korelasi silang, STFT, dan analisis antar-konsentrasi dapat diselesaikan.
+
+\section*{Catatan Reproduksibilitas}
+Skrip analisis menggunakan Python, NumPy, SciPy, pandas, h5py, scikit-learn, dan Matplotlib. Nilai tabel serta grafik pada laporan dihasilkan dari data yang diunggah. File hasil antara tersedia dalam folder \texttt{results/features}, tabel ringkasan dalam \texttt{results/tables}, dan grafik dalam \texttt{results/figures}. Untuk menjalankan ulang, letakkan hasil ekstraksi arsip \texttt{Datasets.zip} pada folder \texttt{source\_data/Datasets}, siapkan fitur cache calibration yang disertakan, lalu jalankan \texttt{python analyze\_sps.py}. Simpangan baku yang dilaporkan merupakan variasi skor antar-lipatan, bukan evaluasi ketidakpastian metrologi.
+
+\begin{thebibliography}{99}
+\bibitem{modul} A. Radhy, \textit{Pengolahan Sinyal Electronic Nose: Konvolusi, DFT, dan Filter Digital Lanjut dengan Python, Rust, dan Qt}, Modul Ajar Lanjutan Sistem Pengolahan Sinyal, Departemen Teknik Instrumentasi, Institut Teknologi Sepuluh Nopember, Edisi 1, November 2026.
+\bibitem{gu2002} R. Gutierrez-Osuna, ``Pattern analysis for machine olfaction: a review,'' \textit{IEEE Sensors Journal}, vol. 2, no. 3, pp. 189--202, 2002. doi: 10.1109/JSEN.2002.800688.
+\bibitem{marco2012} S. Marco and A. Gutierrez-Galvez, ``Signal and data processing for machine olfaction and chemical sensing: a review,'' \textit{IEEE Sensors Journal}, vol. 12, no. 11, pp. 3189--3214, 2012. doi: 10.1109/JSEN.2012.2192920.
+\bibitem{beef2022} D. R. Wijaya, R. Sarno, E. Zulaika, and F. Afianti, ``Electronic nose homogeneous data sets for beef quality classification and microbial population prediction,'' \textit{BMC Research Notes}, vol. 15, art. 237, 2022. doi: 10.1186/s13104-022-06126-9.
+\bibitem{pork2020} R. Sarno, S. I. Sabilla, D. R. Wijaya, D. Sunaryono, and C. Fatichah, ``Electronic nose dataset for pork adulteration in beef,'' \textit{Data in Brief}, vol. 32, art. 106139, 2020. doi: 10.1016/j.dib.2020.106139.
+\bibitem{explosive2020} J. Torres-Tello, A. V. Guaman, and S.-B. Ko, ``Improving the detection of explosives in a MOX chemical sensors array with LSTM networks,'' \textit{IEEE Sensors Journal}, vol. 20, no. 23, pp. 14302--14309, 2020. doi: 10.1109/JSEN.2020.3007431.
+\bibitem{polymer2025} P. Locatelli, S. Ait Fares, D. Colombo, K. El-Sankary, and M. Freund, ``Multi-task spiking neural network for simultaneous vapor recognition and concentration estimation,'' IEEE DataPort, 2025.
+\bibitem{staircase2024} Z. Wu, J. A. Covington, F. Tian, H. Li, et al., ``Development and optimization of an artificial olfactory bulb,'' \textit{IEEE Sensors Journal}, vol. 24, p. 36342, 2024. doi: 10.1109/JSEN.2024.3468883.
+\bibitem{calibration2023} Z. Wu, F. Tian, J. A. Covington, H. Li, and S. Deng, ``Chemical selection for the calibration of general-purpose electronic noses based on silhouette coefficients,'' \textit{IEEE Transactions on Instrumentation and Measurement}, vol. 72, 2023. doi: 10.1109/TIM.2022.3228283.
+\bibitem{savgol1964} A. Savitzky and M. J. E. Golay, ``Smoothing and differentiation of data by simplified least squares procedures,'' \textit{Analytical Chemistry}, vol. 36, no. 8, pp. 1627--1639, 1964. doi: 10.1021/ac60214a047.
+\bibitem{schafer2011} R. W. Schafer, ``What is a Savitzky-Golay filter?'' \textit{IEEE Signal Processing Magazine}, vol. 28, no. 4, pp. 111--117, 2011. doi: 10.1109/MSP.2011.941097.
+\bibitem{harris1978} F. J. Harris, ``On the use of windows for harmonic analysis with the discrete Fourier transform,'' \textit{Proceedings of the IEEE}, vol. 66, no. 1, pp. 51--83, 1978. doi: 10.1109/PROC.1978.10837.
+\bibitem{welch1967} P. D. Welch, ``The use of fast Fourier transform for the estimation of power spectra,'' \textit{IEEE Transactions on Audio and Electroacoustics}, vol. 15, no. 2, pp. 70--73, 1967. doi: 10.1109/TAU.1967.1161901.
+\bibitem{hampel1974} F. R. Hampel, ``The influence curve and its role in robust estimation,'' \textit{Journal of the American Statistical Association}, vol. 69, no. 346, pp. 383--393, 1974. doi: 10.1080/01621459.1974.10482962.
+\bibitem{vergara2012} A. Vergara, S. Vembu, T. Ayhan, M. A. Ryan, M. L. Homer, and R. Huerta, ``Chemical gas sensor drift compensation using classifier ensembles,'' \textit{Sensors and Actuators B: Chemical}, vols. 166--167, pp. 320--329, 2012. doi: 10.1016/j.snb.2012.01.074.
+\bibitem{rousseeuw1987} P. J. Rousseeuw, ``Silhouettes: a graphical aid to the interpretation and validation of cluster analysis,'' \textit{Journal of Computational and Applied Mathematics}, vol. 20, pp. 53--65, 1987. doi: 10.1016/0377-0427(87)90125-7.
+\end{thebibliography}
+\end{document}
